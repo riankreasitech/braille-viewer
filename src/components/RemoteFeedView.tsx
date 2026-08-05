@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BrailleLine } from './BrailleLine'
+import { NavGroup } from './NavigationControls'
 import { useRemoteFeed, type RemoteFeedStatus } from '../hooks/useRemoteFeed'
 
 const STORAGE_KEY = 'braille-viewer:remote-host'
@@ -20,7 +21,20 @@ const STATUS_STYLE: Record<RemoteFeedStatus, string> = {
 
 export function RemoteFeedView() {
   const [host, setHost] = useState(() => localStorage.getItem(STORAGE_KEY) ?? 'localhost:8765')
-  const { status, dots, history, connect, disconnect } = useRemoteFeed()
+  const {
+    status,
+    windowSlice,
+    windowOffset,
+    windowSize,
+    totalDots,
+    autoFollow,
+    history,
+    connect,
+    disconnect,
+    scrollUp,
+    scrollDown,
+    goHome,
+  } = useRemoteFeed()
   const isLive = status === 'connected' || status === 'connecting'
 
   useEffect(() => {
@@ -34,6 +48,26 @@ export function RemoteFeedView() {
     }
     connect(host.trim())
   }, [isLive, host, connect, disconnect])
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        scrollUp()
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        scrollDown()
+      } else if (e.key === 'Home') {
+        e.preventDefault()
+        goHome()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [scrollUp, scrollDown, goHome])
+
+  const cellFrom = windowOffset + 1
+  const cellTo = Math.min(windowOffset + windowSize, totalDots)
 
   return (
     <div className="space-y-6">
@@ -59,9 +93,43 @@ export function RemoteFeedView() {
         </span>
       </div>
 
-      <BrailleLine dots={dots} empty={dots.length === 0} />
+      <div className="space-y-2">
+        <div className="flex items-center justify-center gap-4">
+          <NavGroup
+            onUp={scrollUp}
+            onDown={scrollDown}
+            upDisabled={windowOffset === 0 || totalDots === 0}
+            downDisabled={windowOffset >= Math.max(0, totalDots - windowSize) || totalDots === 0}
+          />
+          <BrailleLine dots={windowSlice} empty={totalDots === 0} />
+          <NavGroup
+            onUp={scrollUp}
+            onDown={scrollDown}
+            upDisabled={windowOffset === 0 || totalDots === 0}
+            downDisabled={windowOffset >= Math.max(0, totalDots - windowSize) || totalDots === 0}
+          />
+        </div>
+        {totalDots > 0 && (
+          <div className="flex items-center justify-center gap-4">
+            <p className="text-sm text-muted-foreground">
+              Cells {cellFrom}–{cellTo} of {totalDots}
+            </p>
+            <span className={`text-xs px-2 py-0.5 rounded ${autoFollow ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+              {autoFollow ? 'Auto-follow ON' : 'Auto-follow OFF'}
+            </span>
+            {!autoFollow && (
+              <button
+                onClick={goHome}
+                className="text-xs px-2 py-0.5 border rounded hover:bg-muted"
+              >
+                Home (re-follow)
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
-      {dots.length === 0 && (
+      {totalDots === 0 && (
         <p className="text-center text-muted-foreground italic">
           Enter the daemon's ws://host:port and press Connect — live braille output appears here.
         </p>

@@ -135,4 +135,64 @@ describe('useRemoteFeed', () => {
     act(() => first.onclose?.())
     expect(result.current.status).toBe('connected')
   })
+
+  it('auto-follows the tail of a growing braille_output buffer', () => {
+    const { result } = renderHook(() => useRemoteFeed(5))
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.emitMessage({ type: 'braille_output', dots: [1, 2, 3, 4, 5, 6, 7] }))
+    expect(result.current.totalDots).toBe(7)
+    expect(result.current.windowOffset).toBe(2)
+    expect(result.current.windowSlice).toEqual([3, 4, 5, 6, 7])
+    expect(result.current.autoFollow).toBe(true)
+  })
+
+  it('pads windowSlice with zeros when dots is shorter than windowSize', () => {
+    const { result } = renderHook(() => useRemoteFeed(5))
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.emitMessage({ type: 'braille_output', dots: [1, 2] }))
+    expect(result.current.windowSlice).toEqual([1, 2, 0, 0, 0])
+  })
+
+  it('scrollUp/scrollDown disable auto-follow and move the window', () => {
+    const { result } = renderHook(() => useRemoteFeed(5))
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.emitMessage({ type: 'braille_output', dots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }))
+    expect(result.current.windowOffset).toBe(5) // auto-followed to the tail
+
+    act(() => result.current.scrollUp())
+    expect(result.current.autoFollow).toBe(false)
+    expect(result.current.windowOffset).toBe(0)
+
+    act(() => result.current.scrollDown())
+    expect(result.current.windowOffset).toBe(5)
+  })
+
+  it('goHome re-enables auto-follow and jumps back to the tail', () => {
+    const { result } = renderHook(() => useRemoteFeed(5))
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.emitMessage({ type: 'braille_output', dots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }))
+    act(() => result.current.scrollUp())
+    expect(result.current.autoFollow).toBe(false)
+
+    act(() => result.current.goHome())
+    expect(result.current.autoFollow).toBe(true)
+    expect(result.current.windowOffset).toBe(5)
+  })
+
+  it('a late braille_output while auto-follow is off keeps the manual offset clamped, not snapped to the tail', () => {
+    const { result } = renderHook(() => useRemoteFeed(5))
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.emitMessage({ type: 'braille_output', dots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }))
+    act(() => result.current.scrollUp())
+    expect(result.current.windowOffset).toBe(0)
+
+    act(() => socket.emitMessage({ type: 'braille_output', dots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }))
+    expect(result.current.autoFollow).toBe(false)
+    expect(result.current.windowOffset).toBe(0)
+  })
 })
