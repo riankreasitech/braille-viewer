@@ -12,6 +12,13 @@ class FakeWebSocket {
   onerror: (() => void) | null = null
 
   constructor(url: string) {
+    // Mirror real WebSocket construction-time URL validation: the browser
+    // throws synchronously for URLs it can't parse (empty string, stray
+    // whitespace, invalid ports, etc). The previous version of this fake
+    // accepted anything, which is exactly why the bug this guards against
+    // slipped past the original test suite.
+    // eslint-disable-next-line no-new
+    new URL(url)
     this.url = url
     FakeWebSocket.instances.push(this)
   }
@@ -107,5 +114,25 @@ describe('useRemoteFeed', () => {
     expect(socket.closed).toBe(false)
     unmount()
     expect(socket.closed).toBe(true)
+  })
+
+  it('sets status to error without throwing when the address fails URL parsing', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    expect(() => act(() => result.current.connect(''))).not.toThrow()
+    expect(result.current.status).toBe('error')
+    expect(FakeWebSocket.instances.length).toBe(0)
+  })
+
+  it('does not let a stale socket close event clobber a newer connection status', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const first = FakeWebSocket.instances[0]
+    act(() => result.current.connect('localhost:9999'))
+    const second = FakeWebSocket.instances[1]
+    act(() => second.onopen?.())
+    expect(result.current.status).toBe('connected')
+    // Simulate the first (now-stale) socket's close event arriving late.
+    act(() => first.onclose?.())
+    expect(result.current.status).toBe('connected')
   })
 })

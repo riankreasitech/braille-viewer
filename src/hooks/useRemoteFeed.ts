@@ -34,11 +34,34 @@ export function useRemoteFeed(): UseRemoteFeed {
   }, [])
 
   const connect = useCallback((address: string) => {
-    wsRef.current?.close()
+    const previous = wsRef.current
+    if (previous) {
+      // Detach the stale socket's handlers before closing it. close() is
+      // asynchronous in real browsers, so without this a late-firing
+      // onclose (or onerror/onopen) from the *old* socket could still land
+      // after we've already moved on to a newer connection and clobber its
+      // status.
+      previous.onopen = null
+      previous.onerror = null
+      previous.onclose = null
+      previous.onmessage = null
+      previous.close()
+    }
+    wsRef.current = null
+
     hadErrorRef.current = false
     setStatus('connecting')
 
-    const ws = new WebSocket(toWsUrl(address))
+    let ws: WebSocket
+    try {
+      ws = new WebSocket(toWsUrl(address))
+    } catch {
+      // new WebSocket(...) throws synchronously for addresses that fail URL
+      // parsing (empty string, stray whitespace, invalid port, etc). Land on
+      // 'error' instead of leaving status stuck on 'connecting'.
+      setStatus('error')
+      return
+    }
     wsRef.current = ws
 
     ws.onopen = () => setStatus('connected')

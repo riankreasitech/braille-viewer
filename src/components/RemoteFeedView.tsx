@@ -24,7 +24,7 @@ export function RemoteFeedView() {
   const isLive = status === 'connected' || status === 'connecting'
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, host)
+    localStorage.setItem(STORAGE_KEY, host.trim())
   }, [host])
 
   const handleToggle = useCallback(() => {
@@ -32,7 +32,7 @@ export function RemoteFeedView() {
       disconnect()
       return
     }
-    connect(host)
+    connect(host.trim())
   }, [isLive, host, connect, disconnect])
 
   return (
