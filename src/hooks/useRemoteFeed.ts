@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export type RemoteFeedStatus = 'idle' | 'connecting' | 'connected' | 'error'
 
@@ -63,6 +63,12 @@ export function useRemoteFeed(): UseRemoteFeed {
         const text = msg.text
         setHistory((prev) => [text, ...prev].slice(0, HISTORY_LIMIT))
       }
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      wsRef.current?.close()
     }
   }, [])
 

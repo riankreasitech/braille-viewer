@@ -5,6 +5,7 @@ import { useRemoteFeed } from '../useRemoteFeed'
 class FakeWebSocket {
   static instances: FakeWebSocket[] = []
   url: string
+  closed: boolean = false
   onopen: (() => void) | null = null
   onmessage: ((event: { data: string }) => void) | null = null
   onclose: (() => void) | null = null
@@ -16,6 +17,7 @@ class FakeWebSocket {
   }
 
   close() {
+    this.closed = true
     this.onclose?.()
   }
 
@@ -96,5 +98,14 @@ describe('useRemoteFeed', () => {
     act(() => socket.onopen?.())
     act(() => result.current.disconnect())
     expect(result.current.status).toBe('idle')
+  })
+
+  it('closes the socket on unmount', () => {
+    const { result, unmount } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    expect(socket.closed).toBe(false)
+    unmount()
+    expect(socket.closed).toBe(true)
   })
 })
