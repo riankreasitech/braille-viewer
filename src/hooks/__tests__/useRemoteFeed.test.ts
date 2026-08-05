@@ -1,0 +1,100 @@
+import { renderHook, act } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { useRemoteFeed } from '../useRemoteFeed'
+
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = []
+  url: string
+  onopen: (() => void) | null = null
+  onmessage: ((event: { data: string }) => void) | null = null
+  onclose: (() => void) | null = null
+  onerror: (() => void) | null = null
+
+  constructor(url: string) {
+    this.url = url
+    FakeWebSocket.instances.push(this)
+  }
+
+  close() {
+    this.onclose?.()
+  }
+
+  emitMessage(payload: unknown) {
+    this.onmessage?.({ data: JSON.stringify(payload) })
+  }
+}
+
+beforeEach(() => {
+  FakeWebSocket.instances = []
+  vi.stubGlobal('WebSocket', FakeWebSocket)
+})
+
+describe('useRemoteFeed', () => {
+  it('starts idle with no dots or history', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    expect(result.current.status).toBe('idle')
+    expect(result.current.dots).toEqual([])
+    expect(result.current.history).toEqual([])
+  })
+
+  it('normalizes a bare host:port into a ws:// url and reflects the open event', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    expect(socket.url).toBe('ws://localhost:8765')
+    act(() => socket.onopen?.())
+    expect(result.current.status).toBe('connected')
+  })
+
+  it('updates dots on a braille_output message', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.emitMessage({ type: 'braille_output', dots: [1, 2, 3] }))
+    expect(result.current.dots).toEqual([1, 2, 3])
+  })
+
+  it('appends to history on a braille_text message, most-recent-first, capped at 50', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    for (let i = 0; i < 55; i++) {
+      act(() => socket.emitMessage({ type: 'braille_text', text: `sentence ${i}` }))
+    }
+    expect(result.current.history.length).toBe(50)
+    expect(result.current.history[0]).toBe('sentence 54')
+  })
+
+  it('ignores unknown message types', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.emitMessage({ type: 'stt_result', text: 'hi' }))
+    expect(result.current.dots).toEqual([])
+    expect(result.current.history).toEqual([])
+  })
+
+  it('ignores malformed JSON without throwing', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    expect(() => act(() => socket.onmessage?.({ data: 'not json' }))).not.toThrow()
+  })
+
+  it('sets status to error on a socket error', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.onerror?.())
+    expect(result.current.status).toBe('error')
+  })
+
+  it('disconnect closes the socket and returns to idle', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.onopen?.())
+    act(() => result.current.disconnect())
+    expect(result.current.status).toBe('idle')
+  })
+})
