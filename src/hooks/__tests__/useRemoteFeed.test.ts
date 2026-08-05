@@ -195,4 +195,26 @@ describe('useRemoteFeed', () => {
     expect(result.current.autoFollow).toBe(false)
     expect(result.current.windowOffset).toBe(0)
   })
+
+  it('synchronous ref writes prevent stale closure when scrolling and a message arrives in the same act', () => {
+    const { result } = renderHook(() => useRemoteFeed(5))
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    // Initial message: 10 dots, auto-follow snaps to tail (offset = 5)
+    act(() => socket.emitMessage({ type: 'braille_output', dots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }))
+    expect(result.current.windowOffset).toBe(5)
+    expect(result.current.autoFollow).toBe(true)
+
+    // Within a single act block: user scrolls up, then a message arrives.
+    // With stale closure (useEffect mirroring), the onmessage handler would see
+    // the old autoFollowRef.current === true and snap back to the tail.
+    // With synchronous ref writes, it sees the new autoFollowRef.current === false
+    // and respects the manual offset.
+    act(() => {
+      result.current.scrollUp()
+      socket.emitMessage({ type: 'braille_output', dots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] })
+    })
+    expect(result.current.autoFollow).toBe(false)
+    expect(result.current.windowOffset).toBe(0)
+  })
 })

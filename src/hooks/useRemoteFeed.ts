@@ -47,12 +47,11 @@ export function useRemoteFeed(windowSize: number = 20): UseRemoteFeed {
 
   // connect()'s onmessage handler is a long-lived closure created once per
   // connection, so it can't see later autoFollow/windowOffset state updates
-  // from user scrolling — these refs give it a live read, the same fix
-  // already applied to hadErrorRef below.
-  const autoFollowRef = useRef(autoFollow)
-  const windowOffsetRef = useRef(windowOffset)
-  useEffect(() => { autoFollowRef.current = autoFollow }, [autoFollow])
-  useEffect(() => { windowOffsetRef.current = windowOffset }, [windowOffset])
+  // from user scrolling. These refs are written synchronously at every call
+  // site that changes the corresponding state (scrollUp/scrollDown/goHome/
+  // onmessage), the same discipline hadErrorRef already uses.
+  const autoFollowRef = useRef(true)
+  const windowOffsetRef = useRef(0)
 
   const totalDots = dots.length
   const maxOffset = Math.max(0, totalDots - windowSize)
@@ -110,8 +109,10 @@ export function useRemoteFeed(windowSize: number = 20): UseRemoteFeed {
       }
       if (msg.type === 'braille_output' && Array.isArray(msg.dots)) {
         const newDots = msg.dots
+        const nextOffset = resolveOffset(newDots.length, windowSize, autoFollowRef.current, windowOffsetRef.current)
+        windowOffsetRef.current = nextOffset
         setDots(newDots)
-        setWindowOffset(resolveOffset(newDots.length, windowSize, autoFollowRef.current, windowOffsetRef.current))
+        setWindowOffset(nextOffset)
       } else if (msg.type === 'braille_text' && typeof msg.text === 'string') {
         const text = msg.text
         setHistory((prev) => [text, ...prev].slice(0, HISTORY_LIMIT))
@@ -126,18 +127,27 @@ export function useRemoteFeed(windowSize: number = 20): UseRemoteFeed {
   }, [])
 
   const scrollUp = useCallback(() => {
+    const nextOffset = Math.max(0, windowOffsetRef.current - windowSize)
+    windowOffsetRef.current = nextOffset
+    autoFollowRef.current = false
+    setWindowOffset(nextOffset)
     setAutoFollow(false)
-    setWindowOffset((prev) => Math.max(0, prev - windowSize))
   }, [windowSize])
 
   const scrollDown = useCallback(() => {
+    const nextOffset = Math.min(maxOffset, windowOffsetRef.current + windowSize)
+    windowOffsetRef.current = nextOffset
+    autoFollowRef.current = false
+    setWindowOffset(nextOffset)
     setAutoFollow(false)
-    setWindowOffset((prev) => Math.min(maxOffset, prev + windowSize))
   }, [maxOffset, windowSize])
 
   const goHome = useCallback(() => {
+    const nextOffset = maxOffset
+    windowOffsetRef.current = nextOffset
+    autoFollowRef.current = true
+    setWindowOffset(nextOffset)
     setAutoFollow(true)
-    setWindowOffset(maxOffset)
   }, [maxOffset])
 
   const slice = dots.slice(windowOffset, windowOffset + windowSize)
