@@ -74,6 +74,24 @@ describe('useRemoteFeed', () => {
     expect(result.current.history[0]).toBe('sentence 54')
   })
 
+  it('braille_line updates both the live dots and the history', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.emitMessage({ type: 'braille_line', text: 'hello world', dots: [1, 2, 3] }))
+    expect(result.current.dots).toEqual([1, 2, 3])
+    expect(result.current.history).toEqual(['hello world'])
+  })
+
+  it('braille_line without dots still appends to history', () => {
+    const { result } = renderHook(() => useRemoteFeed())
+    act(() => result.current.connect('localhost:8765'))
+    const socket = FakeWebSocket.instances[0]
+    act(() => socket.emitMessage({ type: 'braille_line', text: 'no dots here' }))
+    expect(result.current.history).toEqual(['no dots here'])
+    expect(result.current.dots).toEqual([])
+  })
+
   it('ignores unknown message types', () => {
     const { result } = renderHook(() => useRemoteFeed())
     act(() => result.current.connect('localhost:8765'))

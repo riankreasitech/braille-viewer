@@ -116,6 +116,20 @@ export function useRemoteFeed(windowSize: number = 20): UseRemoteFeed {
       } else if (msg.type === 'braille_text' && typeof msg.text === 'string') {
         const text = msg.text
         setHistory((prev) => [text, ...prev].slice(0, HISTORY_LIMIT))
+      } else if (msg.type === 'braille_line' && typeof msg.text === 'string') {
+        // Realtime STT (WebRTC or local Ctrl+Shift+S): each transcribed
+        // utterance arrives as its own braille_line, already translated —
+        // show it live like braille_output and keep it in history like
+        // braille_text, since it carries both text and dots.
+        const text = msg.text
+        setHistory((prev) => [text, ...prev].slice(0, HISTORY_LIMIT))
+        if (Array.isArray(msg.dots)) {
+          const newDots = msg.dots
+          const nextOffset = resolveOffset(newDots.length, windowSize, autoFollowRef.current, windowOffsetRef.current)
+          windowOffsetRef.current = nextOffset
+          setDots(newDots)
+          setWindowOffset(nextOffset)
+        }
       }
     }
   }, [windowSize])
