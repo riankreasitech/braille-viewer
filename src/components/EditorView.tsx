@@ -3,6 +3,7 @@ import { TextEditor } from './TextEditor'
 import { BrailleLine } from './BrailleLine'
 import { NavGroup } from './NavigationControls'
 import { useBrailleViewer } from '../hooks/useBrailleViewer'
+import { DEMO_TEXT } from '../lib/demoText'
 
 export function EditorView() {
   const {
@@ -17,6 +18,10 @@ export function EditorView() {
 
   const handleTextChange = useCallback((text: string) => {
     setText(text)
+  }, [setText])
+
+  const runDemo = useCallback(() => {
+    setText(DEMO_TEXT)
   }, [setText])
 
   useEffect(() => {
@@ -50,6 +55,12 @@ export function EditorView() {
   return (
     <div className="space-y-6">
       <TextEditor onTextChange={handleTextChange} />
+      <button
+        onClick={runDemo}
+        className="px-3 py-2 text-sm font-medium border rounded-lg hover:bg-muted"
+      >
+        Run Demo
+      </button>
 
       <div className="space-y-2">
         <div className="flex items-center justify-center gap-4">
