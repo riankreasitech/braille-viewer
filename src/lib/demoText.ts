@@ -1,5 +1,10 @@
-// Shared by the Editor and Live Feed "Run Demo" buttons: several lines of
-// text standing in for a voice transcript, so the braille rendering pipeline
-// can be shown off without needing a live braillify-core/STT connection.
-export const DEMO_TEXT =
-  'Halo, ini contoh teks demo braille. Saya sedang menguji tampilan dari suara ke braille. Semoga ini membantu menunjukkan bagaimana hasil suara akan tampil di layar. Selamat mencoba fitur braille viewer ini.'
+// Used by the Editor/Live Feed "Run Demo" buttons: several short utterances
+// standing in for a voice transcript, delivered one at a time (see
+// useDemoPlayback) rather than as one instant text dump, so the demo looks
+// like real chunked STT output instead of a paste.
+export const DEMO_CHUNKS: string[] = [
+  'Halo, ini contoh teks demo braille.',
+  'Saya sedang menguji tampilan dari suara ke braille.',
+  'Semoga ini membantu menunjukkan bagaimana hasil suara akan tampil di layar.',
+  'Selamat mencoba fitur braille viewer ini.',
+]
